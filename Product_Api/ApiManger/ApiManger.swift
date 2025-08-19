@@ -7,11 +7,24 @@
 
 import Foundation
 
-enum DataError: Error {
+enum DataError: Error, LocalizedError {
     case invalidURL
-    case invalidRespone
+    case invalidRespone(statusCode: Int, url: URL)
     case invalidData
     case network(Error?)
+    
+    var errorDescription: String? {
+        switch self {
+        case .invalidURL:
+            return "Invalid URL"
+        case .invalidRespone(let statusCode, let url):
+            return "Invalid Response (\(statusCode)) from \(url.absoluteString)"
+        case .invalidData:
+            return "Invalid Data"
+        case .network(let error):
+            return error?.localizedDescription
+        }
+    }
 }
 
 class ApiManger {
@@ -26,7 +39,11 @@ class ApiManger {
         
         var request = URLRequest(url: url)
         request.httpMethod = type.methods.rawValue
-        if let parameters = type.body {
+        
+        if let task = type.task {
+            request.addValue(task.formData.httpContentTypeHeaderValue, forHTTPHeaderField: "Content-Type")
+            request.httpBody = task.formData.httpBody
+        } else if let parameters = type.body {
             request.httpBody = try JSONEncoder().encode(parameters)
         }
         request.allHTTPHeaderFields = type.headers
@@ -36,7 +53,7 @@ class ApiManger {
             
             if let httpResponse = response as? HTTPURLResponse {
                 guard 200 ... 299 ~= httpResponse.statusCode else {
-                    throw DataError.invalidRespone
+                    throw DataError.invalidRespone(statusCode: httpResponse.statusCode, url: url)
                 }
             }
             
